@@ -1,4 +1,4 @@
-import json,re
+import json,re,shutil,hashlib,glob,os
 d=json.load(open('recipes-source.json'))
 
 CAT={
@@ -124,7 +124,32 @@ out.append(dict(id=len(out),name='Butter Chicken with Oat Rice',veg=False,yield_
          'Serve with oat rice, optionally cooked with ginger or a cinnamon stick.'],
   cat='Main',f=45,c=18,p=37,
   gl=['Oats are often cross-contaminated with wheat during growing or processing. Choose rolled oats or oat rice labelled gluten-free if this matters to you.']))
+out.append(dict(id=len(out),name='Soft Cut-Out Sugar Cookies',veg=True,yield_='24 cookies (8-10 cm)',serving='',
+  src='https://sallysbakingaddiction.com/best-sugar-cookies/',srcname="Sally's Baking Addiction",
+  ing=['## Dough','281 g all-purpose (plain) flour, plus extra for rolling','1/2 teaspoon baking powder','1/4 teaspoon salt',
+       '170 g unsalted butter, softened to room temperature','150 g granulated sugar','1 large egg, at room temperature',
+       '2 teaspoons pure vanilla extract','1/4 teaspoon almond extract (optional)',
+       '## For decorating','Royal icing, glaze icing or buttercream','Assorted sprinkles'],
+  steps=['Whisk the flour, baking powder and salt together in a medium bowl. Set aside.',
+         'In a large bowl, beat the butter and sugar on high speed until light and creamy, about 3 minutes. Add the egg, vanilla and almond extract and beat for about 1 minute, scraping down the bowl as needed. Add the dry ingredients and mix on low speed until combined. The dough should be soft; if it is too sticky to roll, beat in 1 more tablespoon (about 8 g) of flour.',
+         'Divide the dough in half. Roll each half out on lightly floured baking paper or a silicone mat to an even thickness of about 6 mm, using a little extra flour if it sticks.',
+         'Lightly dust one rolled-out sheet with flour and stack the second sheet (still on its paper) on top. Cover tightly and refrigerate for at least 2 hours, or up to 2 days.',
+         'Preheat the oven to 180°C. Line baking sheets with baking paper or silicone mats.',
+         'Cut the chilled dough into shapes with a cookie cutter. Gather and re-roll the scraps and keep cutting until all the dough is used, then repeat with the second sheet. Place the cookies about 7-8 cm apart on the baking sheets.',
+         'Bake for 11-12 minutes, until the edges are very lightly browned and set, rotating the sheets halfway if your oven has hot spots. Cool on the sheet for 5 minutes, then move to a rack to cool completely.',
+         'Decorate the cooled cookies with icing and sprinkles. Leave uncovered while the icing sets (the fridge speeds this up).',
+         'Store covered at room temperature for up to 5 days, or in the fridge for up to 10 days (buttercream-iced: 1 day at room temperature or 5 days in the fridge). Baked cookies and the unrolled dough both freeze for up to 3 months.'],
+  cat='Dessert',f=6,c=15,p=2,
+  gl=['All-purpose flour is wheat. This recipe is not gluten-free.']))
 data=json.dumps(out,ensure_ascii=False).replace('</','<\\/')
 html=open('template.html').read().replace('/*DATA*/[]',data)
-open('ketobiotic-recipes.html','w').write(html)
+# Assemble the deployable site in dist/: the page, plus everything in public/.
+shutil.rmtree('dist',ignore_errors=True)
+shutil.copytree('public','dist')
+open('dist/index.html','w').write(html)
+h=hashlib.sha256(html.encode())
+for f in sorted(glob.glob('public/**/*',recursive=True)):
+    if os.path.isfile(f):h.update(open(f,'rb').read())
+sw=open('dist/sw.js').read().replace('__BUILD__',h.hexdigest()[:12])
+open('dist/sw.js','w').write(sw)
 print(len(out))

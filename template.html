@@ -1,4 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ketobiotic Kitchen</title>
+<meta name="description" content="Our shared ketobiotic recipe collection, shopping list, pantry and meal calendar.">
+<meta name="theme-color" content="#F5F4F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17151B" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Kitchen">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -27,7 +42,7 @@
   --warn:#F0A870; --warn-soft:#3A2619; --fat:#D9B04F; --carb:#AE93C7; --prot:#7FAFCF; --shadow:0 1px 2px rgba(0,0,0,.3);
 }
 *{box-sizing:border-box}
-body{background:var(--ground);color:var(--ink);font:15px/1.55 var(--sans);padding-inline:16px;padding-block:28px 64px}
+body{background:var(--ground);color:var(--ink);font:15px/1.55 var(--sans);margin:0;padding:calc(28px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(64px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .wrap{max-width:1180px;margin:0 auto}
 header{display:grid;gap:6px;margin-bottom:22px}
 .eyebrow{font:500 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
@@ -190,7 +205,8 @@ h3{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color
 .photo-add{width:84px;height:84px;border-radius:10px;border:1px dashed var(--line);color:var(--muted);display:grid;place-items:center;cursor:pointer;font:500 12px var(--sans);text-align:center}
 .photo-hint{color:var(--muted);font-size:12px;margin:10px 0 0}
 </style>
-
+</head>
+<body>
 <div class="wrap">
   <header>
     <div class="eyebrow">Recipe collection</div>
@@ -276,10 +292,10 @@ const R=/*DATA*/[];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let filters={veg:false,gf:false,tried:false},sort='book',q='',cat='',visible=[],current=null;
-let triedMap={},assetsCap=null;
+let triedMap={},photoStore=null;
 function effTried(id){return triedMap[id]||{tried:false,notes:'',photos:[]}}
 let picked=[],got={};
-let pantry=[],meals=[],db=null,dataMode='pending',pickDate=null;
+let pantry=[],meals=[],pickDate=null;
 try{const s=JSON.parse(localStorage.getItem('kk')||'{}');if(s.fl)filters=Object.assign(filters,s.fl);sort=s.s||sort;cat=s.cat||cat;picked=s.picked||[];got=s.got||{};}catch(e){}
 function save(){try{localStorage.setItem('kk',JSON.stringify({fl:filters,s:sort,cat,picked,got}))}catch(e){}}
 let catOverrides={};
@@ -377,10 +393,10 @@ function open(id){
       <button class="tag tried-tag${effTried(r.id).tried?' on':''}" id="triedToggleBtn" type="button">${effTried(r.id).tried?'✓ Tried':'Mark as tried'}</button>
       <textarea id="notesInput" class="notes-input" placeholder="Notes — what you changed, how it turned out...">${esc(effTried(r.id).notes)}</textarea>
       <div class="photo-grid" id="photoGrid">
-        ${effTried(r.id).photos.map(pid=>`<div class="photo-thumb"><img src="/_blob/${esc(pid)}" alt="" loading="lazy"><button class="photo-remove" data-remove-photo="${esc(pid)}" aria-label="Remove photo" type="button">×</button></div>`).join('')}
-        ${assetsCap?'<label class="photo-add"><input type="file" accept="image/*" id="photoInput" hidden>+ Photo</label>':''}
+        ${effTried(r.id).photos.map(pid=>`<div class="photo-thumb"><img src="${esc(photoStore.url(pid))}" alt="" loading="lazy"><button class="photo-remove" data-remove-photo="${esc(pid)}" aria-label="Remove photo" type="button">×</button></div>`).join('')}
+        ${photoStore?'<label class="photo-add"><input type="file" accept="image/*" id="photoInput" hidden>+ Photo</label>':''}
       </div>
-      ${assetsCap?'':'<p class="photo-hint">Photos need this page opened through Claude with sharing set up, not this preview.</p>'}
+      ${photoStore?'':'<p class="photo-hint">Photo uploads will be available once shared sync is set up.</p>'}
     </div>
     <div class="nav">
       <button id="prev" ${prev?'':'disabled'}>${prev?'← '+esc(prev.name):'← Previous'}</button>
@@ -497,21 +513,13 @@ async function addPantryItem(raw){
   const name=raw.trim();
   if(!name)return;
   const id=slugify(name);
-  if(dataMode==='db'){
-    try{await db.doc('pantry/'+id).set({name,addedAt:Date.now()})}catch(e){}
-  }else{
-    if(!pantry.some(p=>p.id===id))pantry.push({id,name});
-    pantry.sort((a,b)=>a.name.localeCompare(b.name));
-    saveLocalStore();renderPantry();
-  }
+  if(!pantry.some(p=>p.id===id))pantry.push({id,name});
+  pantry.sort((a,b)=>a.name.localeCompare(b.name));
+  saveLocalStore();renderPantry();
 }
 async function removePantryItem(id){
-  if(dataMode==='db'){
-    try{await db.doc('pantry/'+id).delete()}catch(e){}
-  }else{
-    pantry=pantry.filter(p=>p.id!==id);
-    saveLocalStore();renderPantry();
-  }
+  pantry=pantry.filter(p=>p.id!==id);
+  saveLocalStore();renderPantry();
 }
 $('#pantryAddBtn').onclick=()=>{addPantryItem($('#pantryInput').value);$('#pantryInput').value='';$('#pantryInput').focus()};
 $('#pantryInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#pantryAddBtn').click()}});
@@ -582,20 +590,12 @@ function renderCalendar(){
 }
 async function addMeal(date,recipe){
   if(!recipe)return;
-  if(dataMode==='db'){
-    try{await db.collection('meals').add({date,recipeId:recipe.id,recipeName:recipe.name})}catch(e){}
-  }else{
-    meals.push({id:'m'+Date.now()+Math.random().toString(36).slice(2,6),date,recipeId:recipe.id,recipeName:recipe.name});
-    saveLocalStore();renderCalendar();
-  }
+  meals.push({id:'m'+Date.now()+Math.random().toString(36).slice(2,6),date,recipeId:recipe.id,recipeName:recipe.name});
+  saveLocalStore();renderCalendar();
 }
 async function removeMeal(id){
-  if(dataMode==='db'){
-    try{await db.doc('meals/'+id).delete()}catch(e){}
-  }else{
-    meals=meals.filter(m=>m.id!==id);
-    saveLocalStore();renderCalendar();
-  }
+  meals=meals.filter(m=>m.id!==id);
+  saveLocalStore();renderCalendar();
 }
 function openPicker(dk){
   pickDate=dk;
@@ -659,26 +659,18 @@ function openCatPicker(id){
 async function setCatOverride(id,newCat){
   newCat=(newCat||'').trim();
   if(!newCat)return;
-  if(dataMode==='db'){
-    try{await db.doc('catOverrides/'+id).set({cat:newCat})}catch(e){}
-  }else{
-    catOverrides[id]=newCat;
-    saveLocalStore();
-    rebuildCatFilter();render();
-    if(current!==null)open(current);
-  }
+  catOverrides[id]=newCat;
+  saveLocalStore();
+  rebuildCatFilter();render();
+  if(current!==null)open(current);
 }
 
 /* ---- tried, notes, photos ---- */
 async function setTriedField(id,patch){
   const cur=triedMap[id]||{tried:false,notes:'',photos:[]};
   const next=Object.assign({},cur,patch);
-  if(dataMode==='db'){
-    try{await db.doc('tried/'+id).set(next)}catch(e){}
-  }else{
-    triedMap[id]=next;
-    saveLocalStore();
-  }
+  triedMap[id]=next;
+  saveLocalStore();
 }
 async function toggleTried(id){
   const cur=effTried(id);
@@ -689,9 +681,9 @@ function saveNotes(id,text){
   setTriedField(id,{notes:text});
 }
 async function addPhoto(id,file){
-  if(!assetsCap)return;
+  if(!photoStore)return;
   try{
-    const res=await assetsCap.upload(file);
+    const res=await photoStore.upload(file);
     const cur=effTried(id);
     await setTriedField(id,{photos:[...cur.photos,res.id]});
     render();if(current!==null)open(current);
@@ -700,54 +692,27 @@ async function addPhoto(id,file){
 async function removePhoto(id,photoId){
   const cur=effTried(id);
   await setTriedField(id,{photos:cur.photos.filter(p=>p!==photoId)});
-  if(assetsCap){try{await assetsCap.delete(photoId)}catch(e){}}
+  if(photoStore){try{await photoStore.delete(photoId)}catch(e){}}
   render();if(current!==null)open(current);
 }
 
-/* ---- data store: shared db when available, this browser otherwise ---- */
+/* ---- data store: this browser only until shared sync is set up ---- */
 function loadLocalStore(){
   try{const raw=JSON.parse(localStorage.getItem('kk-store')||'{}');pantry=raw.pantry||[];meals=raw.meals||[];catOverrides=raw.catOverrides||{};triedMap=raw.triedMap||{}}
   catch(e){pantry=[];meals=[];catOverrides={};triedMap={}}
 }
 function saveLocalStore(){try{localStorage.setItem('kk-store',JSON.stringify({pantry,meals,catOverrides,triedMap}))}catch(e){}}
-async function initStore(){
-  renderPantry();renderCalendar();
-  try{
-    if(window.claude&&window.claude.use){
-      try{assetsCap=await window.claude.use('assets')}catch(e){assetsCap=null}
-      const d=await window.claude.use('db');
-      if(d){
-        db=d;dataMode='db';
-        db.collection('pantry').onSnapshot(snap=>{
-          pantry=snap.docs.map(s=>({id:s.id,name:(s.data()||{}).name||s.id})).sort((a,b)=>a.name.localeCompare(b.name));
-          renderPantry();
-        },()=>{fallbackLocal()});
-        db.collection('meals').orderBy('date').onSnapshot(snap=>{
-          meals=snap.docs.map(s=>({id:s.id,...s.data()}));
-          renderCalendar();
-        },()=>{});
-        db.collection('catOverrides').onSnapshot(snap=>{
-          catOverrides={};
-          snap.docs.forEach(s=>{catOverrides[s.id]=(s.data()||{}).cat});
-          rebuildCatFilter();render();
-          if(current!==null)open(current);
-        },()=>{});
-        db.collection('tried').onSnapshot(snap=>{
-          triedMap={};
-          snap.docs.forEach(s=>{triedMap[s.id]=Object.assign({tried:false,notes:'',photos:[]},s.data())});
-          render();
-        },()=>{});
-        return;
-      }
-    }
-  }catch(e){}
-  fallbackLocal();
-}
-function fallbackLocal(){
-  dataMode='local';
+function initStore(){
   loadLocalStore();renderPantry();renderCalendar();
   rebuildCatFilter();render();
   $('#pantryStatus').textContent='Saved in this browser only — not synced to other devices.';
 }
 initStore();
 </script>
+<script>
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})});
+}
+</script>
+</body>
+</html>

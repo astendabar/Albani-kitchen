@@ -1,58 +1,37 @@
 # Ketobiotic Kitchen
 
-Source for the Ketobiotic Kitchen recipe collection, published as a Claude Artifact:
-https://claude.ai/artifact/USwemok6GDk5DZ5nGyaAdX
+An installable phone web app (PWA) for our ketobiotic recipe collection: 62
+recipes with search and filtering, a shopping-list builder, a pantry list, a
+meal calendar, editable recipe categories, and a "tried it" tracker with notes.
 
-The artifact is a single self-contained HTML page listing 62 ketobiotic recipes,
-with search and filtering, a shopping-list builder, a pantry list, a meal
-calendar, editable recipe categories, and a "tried it" tracker with notes and
-photos.
+Data is currently saved in each browser only. Shared sync between our phones
+(Supabase) is the next step; photo uploads come back with it.
 
 ## Files
 
-- `recipes-source.json` — the raw recipe data (name, ingredients, steps,
-  nutrition) that the original 60 recipes were scraped from. Needed once by
-  `build.py`; it is not touched after that.
-- `build.py` — reads `recipes-source.json`, cleans and annotates the data
-  (categorizes each recipe, converts Fahrenheit to Celsius, adds
-  gluten-cross-contamination notes), appends two additional recipes that were
-  added by hand later (Steak Salad with Baked Tomatoes and Tarragon Dressing;
-  Butter Chicken with Oat Rice), and injects the resulting JSON array into
-  `template.html` to produce `ketobiotic-recipes.html`.
-- `template.html` — the actual page: all markup, styles and JavaScript, with
-  a `/*DATA*/[]` placeholder where `build.py` inserts the recipe data. This is
-  the file to edit for any UI or behavior change.
-- `ketobiotic-recipes.html` — the generated, ready-to-publish page. Not
-  committed (see `.gitignore`); regenerate it with the build command below.
+- `recipes-source.json` — the raw recipe data the original 60 recipes were
+  scraped from. Read by `build.py`; never edited.
+- `build.py` — cleans and annotates the recipe data (categories, Celsius,
+  gluten notes), appends the two hand-added recipes, injects the JSON into
+  `template.html`, and assembles the deployable site in `dist/`.
+- `template.html` — the page: markup, styles and JavaScript, with a
+  `/*DATA*/[]` placeholder for the recipe data. Edit this for UI changes.
+- `public/` — static files copied into `dist/` as-is: `manifest.webmanifest`,
+  `sw.js` (service worker; `__BUILD__` is replaced with a content hash so each
+  build gets a fresh cache) and `icons/`.
+- `make_icons.py` — regenerates `public/icons/` (needs Pillow and macOS's
+  Georgia font). Only needed when changing the icon.
+- `dist/` — build output, not committed.
 
-## Building
+## Building and running locally
 
 ```
 python3 build.py
+python3 -m http.server 8765 -d dist
 ```
 
-This writes `ketobiotic-recipes.html` in the current directory and prints the
-recipe count (62) as a sanity check.
-
-## Publishing
-
-The generated file is published as a Claude Artifact (not a plain static
-site) because the page uses two runtime capabilities:
-
-- `db` — shared, persistent storage for the shopping list, pantry, meal
-  calendar, category overrides and the tried/notes/photos tracker.
-- `assets` — photo uploads for the tried-recipe tracker.
-
-Because `assets` is declared, the artifact is organization-internal: it
-cannot be shared via a public link, only with specific invited people.
-
-To publish a new version after editing `template.html`:
-
-1. Run `python3 build.py`.
-2. Publish `ketobiotic-recipes.html` to the existing artifact URL above, with
-   `capabilities: {"db": {}, "assets": {}}`. Omitting `capabilities` on a
-   republish carries the existing declaration forward; passing it explicitly
-   is only needed if the capability set is changing.
+Then open http://localhost:8765. The service worker only runs over `http(s)`,
+not when opening the file directly.
 
 ## Adding a recipe
 
