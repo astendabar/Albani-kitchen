@@ -128,6 +128,10 @@ h3{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color
 .tab[aria-selected="true"]{background:var(--accent);color:var(--paper)}
 .panel-title{display:grid;gap:4px;margin-bottom:20px}
 .panel-title h2{font:400 clamp(24px,4vw,32px)/1.15 var(--serif);margin:0}
+.pantry-switch{display:flex;gap:4px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:3px;width:fit-content;margin-bottom:14px}
+.pantry-switch button{font:500 13px var(--sans);border:0;background:transparent;color:var(--muted);padding:7px 14px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.pantry-switch button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.pantry-switch button small{font:500 11px var(--mono);opacity:.75;margin-left:5px}
 .pantry-add{display:flex;gap:8px;margin-bottom:8px}
 .pantry-add input{flex:1;min-width:0;font:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:11px 14px;color:var(--ink);font-size:16px}
 .pantry-add input:focus{outline:none;border-color:var(--accent)}
@@ -252,15 +256,16 @@ h3{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color
   <section id="view-pantry" hidden>
     <div class="panel-title">
       <h2>Pantry</h2>
-      <p class="lede">Staples you always have on hand. They're checked off automatically on your shopping list.</p>
+      <p class="lede">Staples you keep at home and at the summer house. The shopping list checks off whatever is in the pantry you pick.</p>
     </div>
+    <div class="pantry-switch" id="pantrySwitch" role="group" aria-label="Which pantry"></div>
     <div class="pantry-add">
       <input id="pantryInput" placeholder="e.g. olive oil, salt, garlic" autocomplete="off">
       <button id="pantryAddBtn">Add</button>
     </div>
     <p class="pantry-hint" id="pantryStatus"></p>
     <ul class="pantry-list" id="pantryList"></ul>
-    <p class="lempty" id="pantryEmpty" hidden>Your pantry is empty. Add staples like salt, olive oil or garlic so they stop showing up on your shopping list.</p>
+    <p class="lempty" id="pantryEmpty" hidden>This pantry is empty. Add staples like salt, olive oil or garlic so they stop showing up on your shopping list.</p>
   </section>
 
   <section id="view-calendar" hidden>
@@ -295,7 +300,9 @@ let filters={veg:false,gf:false,tried:false},sort='book',q='',cat='',visible=[],
 let triedMap={},photoStore=null;
 function effTried(id){return triedMap[id]||{tried:false,notes:'',photos:[]}}
 let picked=[],got={};
-let pantry=[],meals=[],pickDate=null;
+let pantries={home:[],summer:[]},pantryLoc='home',meals=[],pickDate=null;
+const PANTRY_NAMES={home:'Home',summer:'Summer house'};
+function curPantry(){return pantries[pantryLoc]}
 try{const s=JSON.parse(localStorage.getItem('kk')||'{}');if(s.fl)filters=Object.assign(filters,s.fl);sort=s.s||sort;cat=s.cat||cat;picked=s.picked||[];got=s.got||{};}catch(e){}
 function save(){try{localStorage.setItem('kk',JSON.stringify({fl:filters,s:sort,cat,picked,got}))}catch(e){}}
 let catOverrides={};
@@ -424,7 +431,7 @@ function close(){$('#scrim').hidden=true;const c=document.querySelector(`.card[d
 function ingKey(rid,text){return rid+'|'+text}
 function pantryMatch(ingText){
   const t=ingText.toLowerCase();
-  return pantry.find(p=>{
+  return curPantry().find(p=>{
     const name=(p.name||'').toLowerCase().trim();
     if(!name)return false;
     const safe=name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -437,16 +444,17 @@ function openList(){
     recs.map(r=>`
       <div class="lgroup">
         <h3>${esc(r.name)} <button data-remove="${r.id}">Remove</button></h3>
-        <div>${r.ing.filter(i=>!i.startsWith('## ')).map(i=>{const k=ingKey(r.id,i);const have=pantryMatch(i);return `<div class="lrow${have?' have':''}"><label><input type="checkbox" ${got[k]?'checked':''} data-key="${k}"><span>${esc(i)}</span></label>${have?'<span class="have-tag">In pantry</span>':''}</div>`}).join('')}</div>
+        <div>${r.ing.filter(i=>!i.startsWith('## ')).map(i=>{const k=ingKey(r.id,i);const have=pantryMatch(i);return `<div class="lrow${have?' have':''}"><label><input type="checkbox" ${got[k]?'checked':''} data-key="${k}"><span>${esc(i)}</span></label>${have?`<span class="have-tag">${pantryLoc==='home'?'At home':'At summer house'}</span>`:''}</div>`}).join('')}</div>
       </div>`).join('');
   $('#listPanel').innerHTML=`
     <div class="ptop"><div class="eyebrow">${recs.length} recipe${recs.length===1?'':'s'} picked</div><button class="close" id="closeList">Close</button></div>
     <h2 id="ltitle">Shopping list</h2>
     ${recs.length?`<div class="ltop-actions"><button id="copyList">Copy as text</button><button id="clearGot">Uncheck all</button><button id="clearPicked">Clear list</button></div>`:''}
-    ${recs.length&&pantry.length?`<p style="color:var(--muted);font-size:12px;margin:2px 0 16px">Dimmed items are in your pantry and left off the copied text.</p>`:''}
+    ${recs.length?`<div class="pantry-switch" id="listPantrySwitch" role="group" aria-label="Check against which pantry" style="margin:4px 0 6px"></div><p style="color:var(--muted);font-size:12px;margin:0 0 16px">${curPantry().length?`Dimmed items are in the ${esc(PANTRY_NAMES[pantryLoc])} pantry and left off the copied text.`:`The ${esc(PANTRY_NAMES[pantryLoc])} pantry is empty.`}</p>`:''}
     ${body}`;
   $('#scrimList').hidden=false;$('#listPanel').scrollTop=0;
   $('#closeList').onclick=closeList;
+  renderPantrySwitch('#listPantrySwitch',()=>{const st=$('#listPanel').scrollTop;openList();$('#listPanel').scrollTop=st});
   document.getElementById('listPanel').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{const id=+b.dataset.remove;picked=picked.filter(x=>x!==id);save();renderPlanBar();render();renderQueue();openList()});
   document.getElementById('listPanel').querySelectorAll('[data-key]').forEach(c=>c.onchange=()=>{got[c.dataset.key]=c.checked;save()});
   const copyBtn=document.getElementById('copyList');
@@ -504,7 +512,15 @@ try{setView(localStorage.getItem('kkview')||'recipes')}catch(e){setView('recipes
 
 /* ---- pantry ---- */
 function slugify(s){return s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||('item-'+Date.now())}
+function renderPantrySwitch(sel,after){
+  const el=$(sel);if(!el)return;
+  el.innerHTML=Object.keys(PANTRY_NAMES).map(k=>`<button type="button" data-loc="${k}" aria-pressed="${k===pantryLoc}">${PANTRY_NAMES[k]}<small>${pantries[k].length}</small></button>`).join('');
+  el.querySelectorAll('[data-loc]').forEach(b=>b.onclick=()=>{pantryLoc=b.dataset.loc;saveLocalStore();renderPantry();if(after)after()});
+}
 function renderPantry(){
+  const pantry=curPantry();
+  renderPantrySwitch('#pantrySwitch');
+  $('#pantryInput').placeholder=`Add to ${PANTRY_NAMES[pantryLoc]} — e.g. olive oil, salt, garlic`;
   $('#pantryList').innerHTML=pantry.map(p=>`<li>${esc(p.name)}<button data-pantry-remove="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">×</button></li>`).join('');
   $('#pantryEmpty').hidden=pantry.length>0;
   document.querySelectorAll('[data-pantry-remove]').forEach(b=>b.onclick=()=>removePantryItem(b.dataset.pantryRemove));
@@ -513,12 +529,13 @@ async function addPantryItem(raw){
   const name=raw.trim();
   if(!name)return;
   const id=slugify(name);
+  const pantry=curPantry();
   if(!pantry.some(p=>p.id===id))pantry.push({id,name});
   pantry.sort((a,b)=>a.name.localeCompare(b.name));
   saveLocalStore();renderPantry();
 }
 async function removePantryItem(id){
-  pantry=pantry.filter(p=>p.id!==id);
+  pantries[pantryLoc]=curPantry().filter(p=>p.id!==id);
   saveLocalStore();renderPantry();
 }
 $('#pantryAddBtn').onclick=()=>{addPantryItem($('#pantryInput').value);$('#pantryInput').value='';$('#pantryInput').focus()};
@@ -698,10 +715,12 @@ async function removePhoto(id,photoId){
 
 /* ---- data store: this browser only until shared sync is set up ---- */
 function loadLocalStore(){
-  try{const raw=JSON.parse(localStorage.getItem('kk-store')||'{}');pantry=raw.pantry||[];meals=raw.meals||[];catOverrides=raw.catOverrides||{};triedMap=raw.triedMap||{}}
-  catch(e){pantry=[];meals=[];catOverrides={};triedMap={}}
+  try{const raw=JSON.parse(localStorage.getItem('kk-store')||'{}');
+    pantries={home:(raw.pantries&&raw.pantries.home)||raw.pantry||[],summer:(raw.pantries&&raw.pantries.summer)||[]};
+    pantryLoc=PANTRY_NAMES[raw.pantryLoc]?raw.pantryLoc:'home';meals=raw.meals||[];catOverrides=raw.catOverrides||{};triedMap=raw.triedMap||{}}
+  catch(e){pantries={home:[],summer:[]};pantryLoc='home';meals=[];catOverrides={};triedMap={}}
 }
-function saveLocalStore(){try{localStorage.setItem('kk-store',JSON.stringify({pantry,meals,catOverrides,triedMap}))}catch(e){}}
+function saveLocalStore(){try{localStorage.setItem('kk-store',JSON.stringify({pantries,pantryLoc,meals,catOverrides,triedMap}))}catch(e){}}
 function initStore(){
   loadLocalStore();renderPantry();renderCalendar();
   rebuildCatFilter();render();
