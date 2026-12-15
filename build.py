@@ -141,6 +141,20 @@ out.append(dict(id=len(out),name='Soft Cut-Out Sugar Cookies',veg=True,yield_='2
          'Store covered at room temperature for up to 5 days, or in the fridge for up to 10 days (buttercream-iced: 1 day at room temperature or 5 days in the fridge). Baked cookies and the unrolled dough both freeze for up to 3 months.'],
   cat='Dessert',f=6,c=15,p=2,
   gl=['All-purpose flour is wheat. This recipe is not gluten-free.']))
+out.append(dict(id=len(out),name='Gâteau Marcel',veg=True,yield_='8 servings',serving='',
+  src='https://www.valdemarsro.dk/gateau-marcel/',srcname='Valdemarsro',
+  ing=['## Chocolate mousse','200 g unsalted butter','200 g dark chocolate, finely chopped','130 g egg yolks (about 7 eggs)','200 g sugar','170 g egg whites (about 4 eggs)',
+       '## To decorate and serve','1 tablespoon unsweetened cocoa powder','50 g dark chocolate, grated into shavings','1 teaspoon chocolate pearls','1 pinch edible gold dust',
+       '## You will also need','1 acetate cake collar','20 cm springform pan'],
+  steps=['Melt the butter and chocolate in a bowl over a pan of simmering water, stirring. Take it off the heat and stir until smooth. Whisk the egg yolks with two thirds of the sugar until pale and fluffy, then stir in the chocolate mixture until evenly combined.',
+         'Whisk the egg whites until stiff, then whisk in the rest of the sugar. Stir a couple of spoonfuls of egg white into the chocolate mixture, then gently fold in the rest. Take care not to knock the air out, or the mousse will collapse.',
+         'Line the base of a 20 cm springform pan with baking paper and grease it with butter. Spoon in half of the mousse and put the rest in the fridge.',
+         'Bake in an oven preheated to 175°C (fan) for 30 minutes, until it still feels slightly underbaked in the middle. Leave the cake in the pan and chill it for 30 minutes; it will sink a little, which is exactly as it should be.',
+         'Fit the acetate collar inside the edge of the pan and spread the rest of the mousse over the cake. Chill for at least 2 hours, or until the next day. If the mousse is a little soft once set, put the cake (still in the pan) in the freezer for 30-60 minutes before cutting.',
+         'Before serving: remove the side of the pan, run a knife carefully around the cake as you peel off the collar, and lift the cake on its baking paper onto a plate. Fold the paper down and under the cake and pull it out from underneath. Decorate with sifted cocoa, chocolate shavings and chocolate pearls dusted with a little edible gold.',
+         'Keeps for 1 day in the fridge. The finished cake can be frozen in the pan; thaw it in the fridge, ideally overnight or for at least 2 hours before serving.'],
+  cat='Dessert',f=37,c=40,p=7,
+  gl=['Some chocolate pearls and sprinkles contain wheat. Check the label or leave them out.']))
 data=json.dumps(out,ensure_ascii=False).replace('</','<\\/')
 html=open('template.html').read().replace('/*DATA*/[]',data)
 # Assemble the deployable site in dist/: the page, plus everything in public/.
