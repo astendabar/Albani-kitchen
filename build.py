@@ -1,4 +1,4 @@
-import json,re
+import json,re,shutil,hashlib,glob,os
 d=json.load(open('recipes-source.json'))
 
 CAT={
@@ -126,5 +126,13 @@ out.append(dict(id=len(out),name='Butter Chicken with Oat Rice',veg=False,yield_
   gl=['Oats are often cross-contaminated with wheat during growing or processing. Choose rolled oats or oat rice labelled gluten-free if this matters to you.']))
 data=json.dumps(out,ensure_ascii=False).replace('</','<\\/')
 html=open('template.html').read().replace('/*DATA*/[]',data)
-open('ketobiotic-recipes.html','w').write(html)
+# Assemble the deployable site in dist/: the page, plus everything in public/.
+shutil.rmtree('dist',ignore_errors=True)
+shutil.copytree('public','dist')
+open('dist/index.html','w').write(html)
+h=hashlib.sha256(html.encode())
+for f in sorted(glob.glob('public/**/*',recursive=True)):
+    if os.path.isfile(f):h.update(open(f,'rb').read())
+sw=open('dist/sw.js').read().replace('__BUILD__',h.hexdigest()[:12])
+open('dist/sw.js','w').write(sw)
 print(len(out))
