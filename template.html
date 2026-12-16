@@ -868,12 +868,13 @@ function loginHtml(){
   const msg=bk.msg?`<p class="bk-msg">${esc(bk.msg)}</p>`:'';
   const later='<button class="link-btn login-later" id="bkLater" type="button">Not now</button>';
   if(bk.step==='code')return `<h2 id="logintitle">Check your email</h2>
-    <p>A sign-in code was sent to ${esc(bk.email)}. Type it here.</p>
-    <form class="bk-form" id="bkCodeForm"><input id="bkCode" inputmode="numeric" autocomplete="one-time-code" required placeholder="Code from the email"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Checking…':'Sign in'}</button></form>
-    ${msg}<p style="margin-top:10px"><button class="link-btn" id="bkBack" type="button">Use another email or send a new code</button></p>${later}`;
+    <p>An email was sent to ${esc(bk.email)}. In the email, press and hold the sign-in link, choose <b>Copy link</b>, and paste it here. If the email has a code, you can type the code instead.</p>
+    <form class="bk-form" id="bkCodeForm"><input id="bkCode" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="Link or code from the email"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Checking…':'Sign in'}</button></form>
+    ${navigator.clipboard&&navigator.clipboard.readText?'<p style="margin-top:10px"><button class="link-btn" id="bkPaste" type="button">Paste the copied link</button></p>':''}
+    ${msg}<p style="margin-top:10px"><button class="link-btn" id="bkBack" type="button">Use another email or send a new email</button></p>${later}`;
   return `<h2 id="logintitle">Sign in to back up photos</h2>
     <p>Your recipe photos are copied online, so they come back after clearing the browser or on a new phone.</p>
-    <form class="bk-form" id="bkEmailForm"><input type="email" id="bkEmail" required placeholder="Your email" autocomplete="email" value="${esc(bk.email)}"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Sending…':'Send code'}</button></form>
+    <form class="bk-form" id="bkEmailForm"><input type="email" id="bkEmail" required placeholder="Your email" autocomplete="email" value="${esc(bk.email)}"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Sending…':'Send email'}</button></form>
     ${msg}${later}`;
 }
 function saveLoginState(){try{bk.step==='code'?localStorage.setItem('kk-login',JSON.stringify({email:bk.email,at:Date.now()})):localStorage.removeItem('kk-login')}catch(e){}}
@@ -891,12 +892,24 @@ function renderLogin(){
     saveLoginState();renderLogin();const c=card.querySelector('#bkCode');if(c)c.focus();
   };
   const cf=card.querySelector('#bkCodeForm');
-  if(cf)cf.onsubmit=async e=>{
-    e.preventDefault();const token=card.querySelector('#bkCode').value.replace(/\s/g,'');bk.busy=true;bk.msg='';renderLogin();
-    const {error}=await sb.auth.verifyOtp({email:bk.email,token,type:'email'});
+  const submitCode=async value=>{
+    value=value.trim();bk.busy=true;bk.msg='';renderLogin();
+    let error;
+    const link=value.match(/[?&]token=([^&\s]+)/);
+    if(link){ // the sign-in link from the email: use its one-time token here instead of opening it
+      const tm=value.match(/[?&]type=([a-z_]+)/);
+      ({error}=await sb.auth.verifyOtp({token_hash:decodeURIComponent(link[1]),type:tm?tm[1]:'magiclink'}));
+    }else{
+      ({error}=await sb.auth.verifyOtp({email:bk.email,token:value.replace(/\s/g,''),type:'email'}));
+    }
     bk.busy=false;
-    if(error){bk.msg='That code did not work: '+error.message;renderLogin()}
+    if(error){bk.msg=(link?'That link did not work: ':'That code did not work: ')+error.message.replace(/\.?$/,'.')+(link?' Links work only once and for one hour; you can send a new email.':'');renderLogin()}
   };
+  if(cf)cf.onsubmit=e=>{e.preventDefault();submitCode(card.querySelector('#bkCode').value)};
+  on('#bkPaste',async()=>{
+    try{const t=await navigator.clipboard.readText();if(t){card.querySelector('#bkCode').value=t;submitCode(t)}}
+    catch(e){bk.msg='Could not read the clipboard. Press and hold the box above and choose Paste.';renderLogin()}
+  });
 }
 function openLogin(){
   if(!sb||sbUser)return;
