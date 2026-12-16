@@ -209,6 +209,13 @@ h3{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color
 .photo-add{width:84px;height:84px;border-radius:10px;border:1px dashed var(--line);color:var(--muted);display:grid;place-items:center;cursor:pointer;font:500 12px var(--sans);text-align:center}
 .photo-hint{color:var(--muted);font-size:12px;margin:10px 0 0}
 .photo-thumb a{display:block;width:100%;height:100%}
+.link-btn{border:0;background:none;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer;padding:0}
+.bk-form{display:flex;gap:8px;margin-top:12px}
+.bk-form input{flex:1;min-width:0;font:inherit;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:11px 14px;color:var(--ink);font-size:16px}
+.bk-form input:focus{outline:none;border-color:var(--accent)}
+.bk-form button{font:600 13px var(--sans);background:var(--accent);color:var(--paper);border:0;border-radius:10px;padding:0 16px;cursor:pointer;flex:none}
+.bk-form button:disabled{opacity:.6;cursor:default}
+.bk-msg{color:#B3261E}
 .photo-busy{width:84px;height:84px;border-radius:10px;border:1px dashed var(--line);color:var(--muted);display:grid;place-items:center;font:500 12px var(--sans)}
 </style>
 </head>
@@ -401,12 +408,7 @@ function open(id){
     <div class="tried-box">
       <button class="tag tried-tag${effTried(r.id).tried?' on':''}" id="triedToggleBtn" type="button">${effTried(r.id).tried?'✓ Tried':'Mark as tried'}</button>
       <textarea id="notesInput" class="notes-input" placeholder="Notes — what you changed, how it turned out...">${esc(effTried(r.id).notes)}</textarea>
-      <div class="photo-grid" id="photoGrid">
-        ${photoStore?effTried(r.id).photos.filter(pid=>photoStore.url(pid)).map(pid=>`<div class="photo-thumb"><a href="${esc(photoStore.url(pid))}" target="_blank" rel="noopener"><img src="${esc(photoStore.url(pid))}" alt="Photo of ${esc(r.name)}"></a><button class="photo-remove" data-remove-photo="${esc(pid)}" aria-label="Remove photo" type="button">×</button></div>`).join(''):''}
-        ${photoUploading?'<div class="photo-busy">Saving…</div>':''}
-        ${photoStore?'<label class="photo-add"><input type="file" accept="image/*" capture="environment" id="photoCamera" hidden>📷 Take photo</label><label class="photo-add"><input type="file" accept="image/*" multiple id="photoInput" hidden>+ Choose</label>':''}
-      </div>
-      ${photoStore?'<p class="photo-hint">Photos are saved on this device only.</p>':'<p class="photo-hint">Photos cannot be saved in this browser.</p>'}
+      <div id="photoArea">${photoAreaHtml(r)}</div>
     </div>
     <div class="nav">
       <button id="prev" ${prev?'':'disabled'}>${prev?'← '+esc(prev.name):'← Previous'}</button>
@@ -422,9 +424,7 @@ function open(id){
   let notesTimer=null;
   notesEl.addEventListener('input',()=>{clearTimeout(notesTimer);notesTimer=setTimeout(()=>saveNotes(r.id,notesEl.value),700)});
   notesEl.addEventListener('blur',()=>{clearTimeout(notesTimer);saveNotes(r.id,notesEl.value)});
-  document.querySelectorAll('[data-remove-photo]').forEach(b=>b.onclick=()=>removePhoto(r.id,b.dataset.removePhoto));
-  ['#photoInput','#photoCamera'].forEach(sel=>{const el=$(sel);
-    if(el)el.addEventListener('change',e=>{const fs=[...(e.target.files||[])];e.target.value='';if(fs.length)addPhotos(r.id,fs)})});
+  wirePhotoArea(r);
   if(prev)$('#prev').onclick=()=>open(prev.id);
   if(next)$('#next').onclick=()=>open(next.id);
   $('#close').focus();
@@ -700,10 +700,30 @@ async function toggleTried(id){
 function saveNotes(id,text){
   setTriedField(id,{notes:text});
 }
-function reopenKeepScroll(){if(current===null)return;const y=$('#panel').scrollTop;open(current);$('#panel').scrollTop=y}
+function photoAreaHtml(r){
+  const t=effTried(r.id);
+  return `<div class="photo-grid" id="photoGrid">
+    ${photoStore?t.photos.filter(pid=>photoStore.url(pid)).map(pid=>`<div class="photo-thumb"><a href="${esc(photoStore.url(pid))}" target="_blank" rel="noopener"><img src="${esc(photoStore.url(pid))}" alt="Photo of ${esc(r.name)}"></a><button class="photo-remove" data-remove-photo="${esc(pid)}" aria-label="Remove photo" type="button">×</button></div>`).join(''):''}
+    ${photoUploading?'<div class="photo-busy">Saving…</div>':''}
+    ${photoStore?'<label class="photo-add"><input type="file" accept="image/*" capture="environment" id="photoCamera" hidden>📷 Take photo</label><label class="photo-add"><input type="file" accept="image/*" multiple id="photoInput" hidden>+ Choose</label>':''}
+  </div>
+  ${photoBackupHtml()}`;
+}
+function wirePhotoArea(r){
+  document.querySelectorAll('[data-remove-photo]').forEach(b=>b.onclick=()=>removePhoto(r.id,b.dataset.removePhoto));
+  ['#photoInput','#photoCamera'].forEach(sel=>{const el=$(sel);
+    if(el)el.addEventListener('change',e=>{const fs=[...(e.target.files||[])];e.target.value='';if(fs.length)addPhotos(r.id,fs)})});
+  wirePhotoBackup();
+}
+function refreshPhotoArea(){
+  if(current===null)return;
+  const el=$('#photoArea');if(!el)return;
+  const r=R.find(x=>x.id===current);
+  el.innerHTML=photoAreaHtml(r);wirePhotoArea(r);
+}
 async function addPhotos(id,files){
   if(!photoStore)return;
-  photoUploading=true;if(current===id)reopenKeepScroll();
+  photoUploading=true;refreshPhotoArea();
   try{
     for(const file of files){
       const res=await photoStore.upload(file);
@@ -711,13 +731,15 @@ async function addPhotos(id,files){
       await setTriedField(id,{photos:[...cur.photos,res.id]});
     }
   }catch(e){alert('Could not save that photo. '+(e&&e.message?e.message:'Please try again.'))}
-  finally{photoUploading=false;render();reopenKeepScroll()}
+  finally{photoUploading=false;render();refreshPhotoArea();syncPhotos()}
 }
 async function removePhoto(id,photoId){
   const cur=effTried(id);
   await setTriedField(id,{photos:cur.photos.filter(p=>p!==photoId)});
+  const path=photoSync.uploaded[photoId];
+  if(path){photoSync.pendingDelete.push({id:photoId,path});delete photoSync.uploaded[photoId];savePhotoSync()}
   if(photoStore){try{await photoStore.delete(photoId)}catch(e){}}
-  render();reopenKeepScroll();
+  render();refreshPhotoArea();syncPhotos();
 }
 
 /* ---- data store: this browser only until shared sync is set up ---- */
@@ -763,6 +785,12 @@ async function createPhotoStore(){
       urls.set(id,URL.createObjectURL(blob));
       return{id};
     },
+    blob:id=>idbReq(tx('readonly').get(id)),
+    async put(id,blob){
+      await idbReq(tx('readwrite').put(blob,id));
+      const u=urls.get(id);if(u)URL.revokeObjectURL(u);
+      urls.set(id,URL.createObjectURL(blob));
+    },
     async delete(id){
       await idbReq(tx('readwrite').delete(id));
       const u=urls.get(id);if(u)URL.revokeObjectURL(u);urls.delete(id);
@@ -771,7 +799,128 @@ async function createPhotoStore(){
 }
 async function initPhotoStore(){
   try{photoStore=await createPhotoStore()}catch(e){photoStore=null}
-  reopenKeepScroll();
+  refreshPhotoArea();
+  if(photoStore)loadBackupLibrary();
+}
+
+/* ---- photo backup: copies of the photos in Supabase, for the signed-in account ---- */
+const SB_URL='https://zkrziqxrlzfeafavvrfc.supabase.co';
+const SB_KEY='sb_publishable_gNODkBmEtlUOoRmFGujR4Q_Z75YYHbp';
+let sb=null,sbUser=null,syncing=false,syncAgain=false,syncErr='';
+let bk={step:'idle',email:'',msg:'',busy:false};
+// uploaded: photo id -> storage path of photos known to be backed up; pendingDelete: backed-up photos removed here
+let photoSync={uploaded:{},pendingDelete:[]};
+try{const ps=JSON.parse(localStorage.getItem('kk-photo-sync')||'{}');photoSync={uploaded:ps.uploaded||{},pendingDelete:ps.pendingDelete||[]}}catch(e){}
+function savePhotoSync(){try{localStorage.setItem('kk-photo-sync',JSON.stringify(photoSync))}catch(e){}}
+function loadBackupLibrary(){
+  if(window.supabase){initBackup();return}
+  const sc=document.createElement('script');sc.src='vendor/supabase.js';
+  sc.onload=initBackup;document.head.appendChild(sc);
+}
+function initBackup(){
+  if(!window.supabase||sb)return;
+  sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  sb.auth.onAuthStateChange((ev,session)=>{
+    const u=session?session.user:null,changed=(u&&u.id)!==(sbUser&&sbUser.id);
+    sbUser=u;
+    if(changed){if(u)bk={step:'idle',email:'',msg:'',busy:false};refreshPhotoArea();if(u)setTimeout(syncPhotos,0)}
+  });
+  window.addEventListener('online',()=>syncPhotos());
+  refreshPhotoArea();
+}
+function pendingCount(){
+  let n=photoSync.pendingDelete.length;
+  for(const t of Object.values(triedMap))for(const pid of (t.photos||[]))if(!photoSync.uploaded[pid])n++;
+  return n;
+}
+function photoBackupHtml(){
+  if(!photoStore)return '<p class="photo-hint">Photos cannot be saved in this browser.</p>';
+  if(!sb)return '<p class="photo-hint">Photos are saved on this device.</p>';
+  const msg=bk.msg?`<p class="photo-hint bk-msg">${esc(bk.msg)}</p>`:'';
+  if(sbUser){
+    const n=pendingCount();
+    const st=syncing?'Backing up photos…':syncErr?'Backup paused: '+syncErr+' It will try again later.':n?n+(n===1?' change is':' changes are')+' waiting to be backed up.':'All photos are backed up online.';
+    return `<p class="photo-hint">${esc(st)} Signed in as ${esc(sbUser.email||'')}. <button class="link-btn" id="bkSignOut" type="button">Sign out</button></p>`;
+  }
+  if(bk.step==='email')return `<form class="bk-form" id="bkEmailForm"><input type="email" id="bkEmail" required placeholder="Your email" autocomplete="email" value="${esc(bk.email)}"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Sending…':'Send code'}</button></form>
+    <p class="photo-hint">I will email you a sign-in code. <button class="link-btn" id="bkCancel" type="button">Cancel</button></p>${msg}`;
+  if(bk.step==='code')return `<form class="bk-form" id="bkCodeForm"><input id="bkCode" inputmode="numeric" autocomplete="one-time-code" required placeholder="Code from the email"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Checking…':'Sign in'}</button></form>
+    <p class="photo-hint">A code was sent to ${esc(bk.email)}. You can also tap the link in the email. <button class="link-btn" id="bkBack" type="button">Use another email</button></p>${msg}`;
+  return `<p class="photo-hint">Photos are saved on this device only. <button class="link-btn" id="bkStart" type="button">Back up photos online</button></p>`;
+}
+function wirePhotoBackup(){
+  const on=(sel,fn)=>{const el=$(sel);if(el)el.onclick=fn};
+  on('#bkStart',()=>{bk={step:'email',email:bk.email,msg:'',busy:false};refreshPhotoArea();$('#bkEmail').focus()});
+  on('#bkCancel',()=>{bk.step='idle';bk.msg='';refreshPhotoArea()});
+  on('#bkBack',()=>{bk.step='email';bk.msg='';refreshPhotoArea()});
+  on('#bkSignOut',async()=>{
+    if(!confirm('Sign out of photo backup? Your photos stay on this device and online.'))return;
+    await sb.auth.signOut();photoSync={uploaded:{},pendingDelete:[]};savePhotoSync();syncErr='';refreshPhotoArea();
+  });
+  const ef=$('#bkEmailForm');
+  if(ef)ef.onsubmit=async e=>{
+    e.preventDefault();bk.email=$('#bkEmail').value.trim();bk.busy=true;bk.msg='';refreshPhotoArea();
+    const {error}=await sb.auth.signInWithOtp({email:bk.email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});
+    bk.busy=false;
+    if(error)bk.msg='Could not send the email: '+error.message;else bk.step='code';
+    refreshPhotoArea();const c=$('#bkCode');if(c)c.focus();
+  };
+  const cf=$('#bkCodeForm');
+  if(cf)cf.onsubmit=async e=>{
+    e.preventDefault();const token=$('#bkCode').value.replace(/\s/g,'');bk.busy=true;bk.msg='';refreshPhotoArea();
+    const {error}=await sb.auth.verifyOtp({email:bk.email,token,type:'email'});
+    bk.busy=false;
+    if(error){bk.msg='That code did not work: '+error.message;refreshPhotoArea()}
+  };
+}
+async function syncPhotos(){
+  if(!sb||!sbUser||!photoStore)return;
+  if(syncing){syncAgain=true;return}
+  syncing=true;syncErr='';refreshPhotoArea();
+  try{do{syncAgain=false;await syncPhotosOnce()}while(syncAgain)}
+  catch(e){syncErr=(e&&e.message)?e.message:'Could not reach the backup.'}
+  syncing=false;render();refreshPhotoArea();
+}
+async function syncPhotosOnce(){
+  const uid=sbUser.id,bucket=sb.storage.from('photos');
+  // 1. photos removed on this device
+  for(const d of [...photoSync.pendingDelete]){
+    const a=await bucket.remove([d.path]);if(a.error)throw a.error;
+    const b=await sb.from('photos').delete().eq('id',d.id);if(b.error)throw b.error;
+    photoSync.pendingDelete=photoSync.pendingDelete.filter(x=>x.id!==d.id);savePhotoSync();
+  }
+  const {data:rows,error}=await sb.from('photos').select('id,recipe_id,path').order('created_at');
+  if(error)throw error;
+  const remote=new Map(rows.map(x=>[x.id,x]));
+  // 2. photos on this device that are not backed up yet
+  for(const [rid,t] of Object.entries(triedMap)){
+    for(const pid of [...(t.photos||[])]){
+      if(remote.has(pid))continue;
+      if(photoSync.uploaded[pid]){ // backed up before, then removed on another device
+        await setTriedField(rid,{photos:effTried(rid).photos.filter(p=>p!==pid)});
+        try{await photoStore.delete(pid)}catch(e){}
+        delete photoSync.uploaded[pid];savePhotoSync();continue;
+      }
+      const blob=await photoStore.blob(pid);
+      if(!blob){await setTriedField(rid,{photos:effTried(rid).photos.filter(p=>p!==pid)});continue}
+      const path=`${uid}/${rid}/${pid}.jpg`;
+      const up=await bucket.upload(path,blob,{contentType:'image/jpeg',upsert:true});if(up.error)throw up.error;
+      const ins=await sb.from('photos').insert({id:pid,recipe_id:Number(rid),path});
+      if(ins.error&&ins.error.code!=='23505')throw ins.error;
+      photoSync.uploaded[pid]=path;savePhotoSync();
+    }
+  }
+  // 3. backed-up photos missing on this device (new browser, cleared history, another phone)
+  for(const row of rows){
+    if(!photoStore.url(row.id)){
+      const dl=await bucket.download(row.path);if(dl.error)throw dl.error;
+      await photoStore.put(row.id,dl.data);
+    }
+    const t=effTried(row.recipe_id);
+    if(!t.photos.includes(row.id))await setTriedField(row.recipe_id,{photos:[...t.photos,row.id]});
+    photoSync.uploaded[row.id]=row.path;
+  }
+  savePhotoSync();
 }
 function initStore(){
   loadLocalStore();renderPantry();renderCalendar();

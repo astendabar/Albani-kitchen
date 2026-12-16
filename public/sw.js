@@ -10,6 +10,7 @@ const SHELL_FILES = [
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
   'icons/favicon-32.png',
+  'vendor/supabase.js',
 ];
 
 self.addEventListener('install', event => {
