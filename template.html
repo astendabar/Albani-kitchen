@@ -216,6 +216,11 @@ h3{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color
 .bk-form button{font:600 13px var(--sans);background:var(--accent);color:var(--paper);border:0;border-radius:10px;padding:0 16px;cursor:pointer;flex:none}
 .bk-form button:disabled{opacity:.6;cursor:default}
 .bk-msg{color:#B3261E}
+.scrim.center{justify-content:center;align-items:center;padding:16px}
+.login-card{background:var(--paper);border-radius:16px;padding:24px;width:min(420px,100%);box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.login-card h2{font:400 26px/1.15 var(--serif);margin:0 0 8px}
+.login-card p{color:var(--muted);font-size:14px;margin:0 0 4px}
+.login-card .login-later{display:block;margin:18px auto 0;font-size:14px}
 .photo-busy{width:84px;height:84px;border-radius:10px;border:1px dashed var(--line);color:var(--muted);display:grid;place-items:center;font:500 12px var(--sans)}
 </style>
 </head>
@@ -297,6 +302,9 @@ h3{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color
   <article class="panel" id="listPanel" role="dialog" aria-modal="true" aria-labelledby="ltitle"></article>
 </div>
 
+<div class="scrim center" id="scrimLogin" hidden>
+  <article class="login-card" id="loginCard" role="dialog" aria-modal="true" aria-labelledby="logintitle"></article>
+</div>
 <div class="scrim" id="scrimPick" hidden>
   <article class="panel" id="pickPanel" role="dialog" aria-modal="true" aria-labelledby="picktitle"></article>
 </div>
@@ -496,7 +504,7 @@ $('#grid').addEventListener('keydown',e=>{
 $('#scrim').addEventListener('click',e=>{if(e.target.id==='scrim')close()});
 $('#scrimList').addEventListener('click',e=>{if(e.target.id==='scrimList')closeList()});
 $('#scrimPick').addEventListener('click',e=>{if(e.target.id==='scrimPick')closePicker()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#scrimPick').hidden)closePicker();else if(!$('#scrimList').hidden)closeList();else if(current!==null)close()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#scrimLogin').hidden)closeLogin();else if(!$('#scrimPick').hidden)closePicker();else if(!$('#scrimList').hidden)closeList();else if(current!==null)close()}});
 $('#q').addEventListener('input',e=>{q=e.target.value;render()});
 document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{filters[c.dataset.f]=!filters[c.dataset.f];save();render()});
 $('#sort').onchange=e=>{sort=e.target.value;save();render()};
@@ -807,7 +815,7 @@ async function initPhotoStore(){
 const SB_URL='https://zkrziqxrlzfeafavvrfc.supabase.co';
 const SB_KEY='sb_publishable_gNODkBmEtlUOoRmFGujR4Q_Z75YYHbp';
 let sb=null,sbUser=null,syncing=false,syncAgain=false,syncErr='';
-let bk={step:'idle',email:'',msg:'',busy:false};
+let bk={step:'email',email:'',msg:'',busy:false};
 // uploaded: photo id -> storage path of photos known to be backed up; pendingDelete: backed-up photos removed here
 let photoSync={uploaded:{},pendingDelete:[]};
 try{const ps=JSON.parse(localStorage.getItem('kk-photo-sync')||'{}');photoSync={uploaded:ps.uploaded||{},pendingDelete:ps.pendingDelete||[]}}catch(e){}
@@ -823,7 +831,11 @@ function initBackup(){
   sb.auth.onAuthStateChange((ev,session)=>{
     const u=session?session.user:null,changed=(u&&u.id)!==(sbUser&&sbUser.id);
     sbUser=u;
-    if(changed){if(u)bk={step:'idle',email:'',msg:'',busy:false};refreshPhotoArea();if(u)setTimeout(syncPhotos,0)}
+    if(changed){
+      if(u){bk={step:'email',email:'',msg:'',busy:false};saveLoginState();closeLogin()}
+      refreshPhotoArea();if(u)setTimeout(syncPhotos,0);
+    }
+    if(ev==='INITIAL_SESSION'&&!u&&navigator.onLine)setTimeout(openLogin,0);
   });
   window.addEventListener('online',()=>syncPhotos());
   refreshPhotoArea();
@@ -836,43 +848,66 @@ function pendingCount(){
 function photoBackupHtml(){
   if(!photoStore)return '<p class="photo-hint">Photos cannot be saved in this browser.</p>';
   if(!sb)return '<p class="photo-hint">Photos are saved on this device.</p>';
-  const msg=bk.msg?`<p class="photo-hint bk-msg">${esc(bk.msg)}</p>`:'';
   if(sbUser){
     const n=pendingCount();
     const st=syncing?'Backing up photos…':syncErr?'Backup paused: '+syncErr+' It will try again later.':n?n+(n===1?' change is':' changes are')+' waiting to be backed up.':'All photos are backed up online.';
     return `<p class="photo-hint">${esc(st)} Signed in as ${esc(sbUser.email||'')}. <button class="link-btn" id="bkSignOut" type="button">Sign out</button></p>`;
   }
-  if(bk.step==='email')return `<form class="bk-form" id="bkEmailForm"><input type="email" id="bkEmail" required placeholder="Your email" autocomplete="email" value="${esc(bk.email)}"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Sending…':'Send code'}</button></form>
-    <p class="photo-hint">I will email you a sign-in code. <button class="link-btn" id="bkCancel" type="button">Cancel</button></p>${msg}`;
-  if(bk.step==='code')return `<form class="bk-form" id="bkCodeForm"><input id="bkCode" inputmode="numeric" autocomplete="one-time-code" required placeholder="Code from the email"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Checking…':'Sign in'}</button></form>
-    <p class="photo-hint">A code was sent to ${esc(bk.email)}. You can also tap the link in the email. <button class="link-btn" id="bkBack" type="button">Use another email</button></p>${msg}`;
   return `<p class="photo-hint">Photos are saved on this device only. <button class="link-btn" id="bkStart" type="button">Back up photos online</button></p>`;
 }
 function wirePhotoBackup(){
-  const on=(sel,fn)=>{const el=$(sel);if(el)el.onclick=fn};
-  on('#bkStart',()=>{bk={step:'email',email:bk.email,msg:'',busy:false};refreshPhotoArea();$('#bkEmail').focus()});
-  on('#bkCancel',()=>{bk.step='idle';bk.msg='';refreshPhotoArea()});
-  on('#bkBack',()=>{bk.step='email';bk.msg='';refreshPhotoArea()});
-  on('#bkSignOut',async()=>{
+  const st=$('#bkStart');if(st)st.onclick=openLogin;
+  const so=$('#bkSignOut');
+  if(so)so.onclick=async()=>{
     if(!confirm('Sign out of photo backup? Your photos stay on this device and online.'))return;
     await sb.auth.signOut();photoSync={uploaded:{},pendingDelete:[]};savePhotoSync();syncErr='';refreshPhotoArea();
-  });
-  const ef=$('#bkEmailForm');
+  };
+}
+/* sign-in window: shown when the app opens and nobody is signed in */
+function loginHtml(){
+  const msg=bk.msg?`<p class="bk-msg">${esc(bk.msg)}</p>`:'';
+  const later='<button class="link-btn login-later" id="bkLater" type="button">Not now</button>';
+  if(bk.step==='code')return `<h2 id="logintitle">Check your email</h2>
+    <p>A sign-in code was sent to ${esc(bk.email)}. Type it here.</p>
+    <form class="bk-form" id="bkCodeForm"><input id="bkCode" inputmode="numeric" autocomplete="one-time-code" required placeholder="Code from the email"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Checking…':'Sign in'}</button></form>
+    ${msg}<p style="margin-top:10px"><button class="link-btn" id="bkBack" type="button">Use another email or send a new code</button></p>${later}`;
+  return `<h2 id="logintitle">Sign in to back up photos</h2>
+    <p>Your recipe photos are copied online, so they come back after clearing the browser or on a new phone.</p>
+    <form class="bk-form" id="bkEmailForm"><input type="email" id="bkEmail" required placeholder="Your email" autocomplete="email" value="${esc(bk.email)}"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Sending…':'Send code'}</button></form>
+    ${msg}${later}`;
+}
+function saveLoginState(){try{bk.step==='code'?localStorage.setItem('kk-login',JSON.stringify({email:bk.email,at:Date.now()})):localStorage.removeItem('kk-login')}catch(e){}}
+function renderLogin(){
+  const card=$('#loginCard');card.innerHTML=loginHtml();
+  const on=(sel,fn)=>{const el=card.querySelector(sel);if(el)el.onclick=fn};
+  on('#bkLater',closeLogin);
+  on('#bkBack',()=>{bk.step='email';bk.msg='';saveLoginState();renderLogin();card.querySelector('#bkEmail').focus()});
+  const ef=card.querySelector('#bkEmailForm');
   if(ef)ef.onsubmit=async e=>{
-    e.preventDefault();bk.email=$('#bkEmail').value.trim();bk.busy=true;bk.msg='';refreshPhotoArea();
+    e.preventDefault();bk.email=card.querySelector('#bkEmail').value.trim();bk.busy=true;bk.msg='';renderLogin();
     const {error}=await sb.auth.signInWithOtp({email:bk.email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});
     bk.busy=false;
     if(error)bk.msg='Could not send the email: '+error.message;else bk.step='code';
-    refreshPhotoArea();const c=$('#bkCode');if(c)c.focus();
+    saveLoginState();renderLogin();const c=card.querySelector('#bkCode');if(c)c.focus();
   };
-  const cf=$('#bkCodeForm');
+  const cf=card.querySelector('#bkCodeForm');
   if(cf)cf.onsubmit=async e=>{
-    e.preventDefault();const token=$('#bkCode').value.replace(/\s/g,'');bk.busy=true;bk.msg='';refreshPhotoArea();
+    e.preventDefault();const token=card.querySelector('#bkCode').value.replace(/\s/g,'');bk.busy=true;bk.msg='';renderLogin();
     const {error}=await sb.auth.verifyOtp({email:bk.email,token,type:'email'});
     bk.busy=false;
-    if(error){bk.msg='That code did not work: '+error.message;refreshPhotoArea()}
+    if(error){bk.msg='That code did not work: '+error.message;renderLogin()}
   };
 }
+function openLogin(){
+  if(!sb||sbUser)return;
+  bk.msg='';bk.busy=false;
+  try{const l=JSON.parse(localStorage.getItem('kk-login')||'null');
+    if(l&&Date.now()-l.at<55*60*1000){bk.email=l.email;bk.step='code'}else bk.step='email'}catch(e){bk.step='email'}
+  renderLogin();$('#scrimLogin').hidden=false;
+  const f=$('#loginCard').querySelector('input');if(f)f.focus();
+}
+function closeLogin(){$('#scrimLogin').hidden=true;bk.msg=''}
+$('#scrimLogin').addEventListener('click',e=>{if(e.target.id==='scrimLogin')closeLogin()});
 async function syncPhotos(){
   if(!sb||!sbUser||!photoStore)return;
   if(syncing){syncAgain=true;return}
