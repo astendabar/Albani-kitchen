@@ -875,20 +875,24 @@ function loginHtml(){
   return `<h2 id="logintitle">Sign in to back up photos</h2>
     <p>Your recipe photos are copied online, so they come back after clearing the browser or on a new phone.</p>
     <form class="bk-form" id="bkEmailForm"><input type="email" id="bkEmail" required placeholder="Your email" autocomplete="email" value="${esc(bk.email)}"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Sending…':'Send email'}</button></form>
-    ${msg}${later}`;
+    ${msg}<p style="margin-top:10px"><button class="link-btn" id="bkHave" type="button">I already have a sign-in email</button></p>${later}`;
 }
 function saveLoginState(){try{bk.step==='code'?localStorage.setItem('kk-login',JSON.stringify({email:bk.email,at:Date.now()})):localStorage.removeItem('kk-login')}catch(e){}}
 function renderLogin(){
   const card=$('#loginCard');card.innerHTML=loginHtml();
   const on=(sel,fn)=>{const el=card.querySelector(sel);if(el)el.onclick=fn};
   on('#bkLater',closeLogin);
+  on('#bkHave',()=>{const v=card.querySelector('#bkEmail').value.trim();if(v)bk.email=v;bk.step='code';bk.msg='';saveLoginState();renderLogin();card.querySelector('#bkCode').focus()});
   on('#bkBack',()=>{bk.step='email';bk.msg='';saveLoginState();renderLogin();card.querySelector('#bkEmail').focus()});
   const ef=card.querySelector('#bkEmailForm');
   if(ef)ef.onsubmit=async e=>{
     e.preventDefault();bk.email=card.querySelector('#bkEmail').value.trim();bk.busy=true;bk.msg='';renderLogin();
     const {error}=await sb.auth.signInWithOtp({email:bk.email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});
     bk.busy=false;
-    if(error)bk.msg='Could not send the email: '+error.message;else bk.step='code';
+    if(error)bk.msg=(error.status===429||/rate limit/i.test(error.message))
+      ?'Supabase sends at most 2 sign-in emails per hour, and that limit has been reached. Please try again in an hour.'
+      :'Could not send the email: '+error.message;
+    else bk.step='code';
     saveLoginState();renderLogin();const c=card.querySelector('#bkCode');if(c)c.focus();
   };
   const cf=card.querySelector('#bkCodeForm');
