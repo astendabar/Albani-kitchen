@@ -208,6 +208,8 @@ h3{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color
 .photo-remove{position:absolute;top:4px;right:4px;border:0;background:rgba(0,0,0,.55);color:#fff;width:20px;height:20px;border-radius:50%;cursor:pointer;font-size:13px;line-height:1;display:grid;place-items:center}
 .photo-add{width:84px;height:84px;border-radius:10px;border:1px dashed var(--line);color:var(--muted);display:grid;place-items:center;cursor:pointer;font:500 12px var(--sans);text-align:center}
 .photo-hint{color:var(--muted);font-size:12px;margin:10px 0 0}
+.photo-thumb a{display:block;width:100%;height:100%}
+.photo-busy{width:84px;height:84px;border-radius:10px;border:1px dashed var(--line);color:var(--muted);display:grid;place-items:center;font:500 12px var(--sans)}
 </style>
 </head>
 <body>
@@ -297,7 +299,7 @@ const R=/*DATA*/[];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let filters={veg:false,gf:false,tried:false},sort='book',q='',cat='',visible=[],current=null;
-let triedMap={},photoStore=null;
+let triedMap={},photoStore=null,photoUploading=false;
 function effTried(id){return triedMap[id]||{tried:false,notes:'',photos:[]}}
 let picked=[],got={};
 let pantries={home:[],summer:[]},pantryLoc='home',meals=[],pickDate=null;
@@ -400,10 +402,11 @@ function open(id){
       <button class="tag tried-tag${effTried(r.id).tried?' on':''}" id="triedToggleBtn" type="button">${effTried(r.id).tried?'✓ Tried':'Mark as tried'}</button>
       <textarea id="notesInput" class="notes-input" placeholder="Notes — what you changed, how it turned out...">${esc(effTried(r.id).notes)}</textarea>
       <div class="photo-grid" id="photoGrid">
-        ${effTried(r.id).photos.map(pid=>`<div class="photo-thumb"><img src="${esc(photoStore.url(pid))}" alt="" loading="lazy"><button class="photo-remove" data-remove-photo="${esc(pid)}" aria-label="Remove photo" type="button">×</button></div>`).join('')}
-        ${photoStore?'<label class="photo-add"><input type="file" accept="image/*" id="photoInput" hidden>+ Photo</label>':''}
+        ${photoStore?effTried(r.id).photos.filter(pid=>photoStore.url(pid)).map(pid=>`<div class="photo-thumb"><a href="${esc(photoStore.url(pid))}" target="_blank" rel="noopener"><img src="${esc(photoStore.url(pid))}" alt="Photo of ${esc(r.name)}"></a><button class="photo-remove" data-remove-photo="${esc(pid)}" aria-label="Remove photo" type="button">×</button></div>`).join(''):''}
+        ${photoUploading?'<div class="photo-busy">Saving…</div>':''}
+        ${photoStore?'<label class="photo-add"><input type="file" accept="image/*" capture="environment" id="photoCamera" hidden>📷 Take photo</label><label class="photo-add"><input type="file" accept="image/*" multiple id="photoInput" hidden>+ Choose</label>':''}
       </div>
-      ${photoStore?'':'<p class="photo-hint">Photo uploads will be available once shared sync is set up.</p>'}
+      ${photoStore?'<p class="photo-hint">Photos are saved on this device only.</p>':'<p class="photo-hint">Photos cannot be saved in this browser.</p>'}
     </div>
     <div class="nav">
       <button id="prev" ${prev?'':'disabled'}>${prev?'← '+esc(prev.name):'← Previous'}</button>
@@ -420,8 +423,8 @@ function open(id){
   notesEl.addEventListener('input',()=>{clearTimeout(notesTimer);notesTimer=setTimeout(()=>saveNotes(r.id,notesEl.value),700)});
   notesEl.addEventListener('blur',()=>{clearTimeout(notesTimer);saveNotes(r.id,notesEl.value)});
   document.querySelectorAll('[data-remove-photo]').forEach(b=>b.onclick=()=>removePhoto(r.id,b.dataset.removePhoto));
-  const photoInput=$('#photoInput');
-  if(photoInput)photoInput.addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(f)addPhoto(r.id,f);e.target.value=''});
+  ['#photoInput','#photoCamera'].forEach(sel=>{const el=$(sel);
+    if(el)el.addEventListener('change',e=>{const fs=[...(e.target.files||[])];e.target.value='';if(fs.length)addPhotos(r.id,fs)})});
   if(prev)$('#prev').onclick=()=>open(prev.id);
   if(next)$('#next').onclick=()=>open(next.id);
   $('#close').focus();
@@ -697,20 +700,24 @@ async function toggleTried(id){
 function saveNotes(id,text){
   setTriedField(id,{notes:text});
 }
-async function addPhoto(id,file){
+function reopenKeepScroll(){if(current===null)return;const y=$('#panel').scrollTop;open(current);$('#panel').scrollTop=y}
+async function addPhotos(id,files){
   if(!photoStore)return;
+  photoUploading=true;if(current===id)reopenKeepScroll();
   try{
-    const res=await photoStore.upload(file);
-    const cur=effTried(id);
-    await setTriedField(id,{photos:[...cur.photos,res.id]});
-    render();if(current!==null)open(current);
-  }catch(e){alert('Could not upload that photo. '+(e&&e.message?e.message:'Please try again.'))}
+    for(const file of files){
+      const res=await photoStore.upload(file);
+      const cur=effTried(id);
+      await setTriedField(id,{photos:[...cur.photos,res.id]});
+    }
+  }catch(e){alert('Could not save that photo. '+(e&&e.message?e.message:'Please try again.'))}
+  finally{photoUploading=false;render();reopenKeepScroll()}
 }
 async function removePhoto(id,photoId){
   const cur=effTried(id);
   await setTriedField(id,{photos:cur.photos.filter(p=>p!==photoId)});
   if(photoStore){try{await photoStore.delete(photoId)}catch(e){}}
-  render();if(current!==null)open(current);
+  render();reopenKeepScroll();
 }
 
 /* ---- data store: this browser only until shared sync is set up ---- */
@@ -721,12 +728,58 @@ function loadLocalStore(){
   catch(e){pantries={home:[],summer:[]};pantryLoc='home';meals=[];catOverrides={};triedMap={}}
 }
 function saveLocalStore(){try{localStorage.setItem('kk-store',JSON.stringify({pantries,pantryLoc,meals,catOverrides,triedMap}))}catch(e){}}
+/* ---- photo store: images kept in IndexedDB on this device ---- */
+function idbReq(r){return new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+function openPhotoDb(){
+  const r=indexedDB.open('kk-photos',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('photos');
+  return idbReq(r);
+}
+async function shrinkImage(file,max=1600,quality=.85){
+  let src;
+  try{src=await createImageBitmap(file,{imageOrientation:'from-image'})}
+  catch(e){src=await new Promise((ok,no)=>{const img=new Image();img.onload=()=>ok(img);img.onerror=()=>no(new Error('That file does not look like a picture.'));img.src=URL.createObjectURL(file)})}
+  const w=src.width||src.naturalWidth,h=src.height||src.naturalHeight;
+  const k=Math.min(1,max/Math.max(w,h));
+  const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  if(src.close)src.close();
+  return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('Could not process the picture.')),'image/jpeg',quality));
+}
+async function createPhotoStore(){
+  const db=await openPhotoDb();
+  const urls=new Map();
+  const tx=mode=>db.transaction('photos',mode).objectStore('photos');
+  const keys=await idbReq(tx('readonly').getAllKeys());
+  const blobs=await idbReq(tx('readonly').getAll());
+  keys.forEach((k,i)=>urls.set(k,URL.createObjectURL(blobs[i])));
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  return{
+    url:id=>urls.get(id)||'',
+    async upload(file){
+      const blob=await shrinkImage(file);
+      const id='p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      await idbReq(tx('readwrite').put(blob,id));
+      urls.set(id,URL.createObjectURL(blob));
+      return{id};
+    },
+    async delete(id){
+      await idbReq(tx('readwrite').delete(id));
+      const u=urls.get(id);if(u)URL.revokeObjectURL(u);urls.delete(id);
+    }
+  };
+}
+async function initPhotoStore(){
+  try{photoStore=await createPhotoStore()}catch(e){photoStore=null}
+  reopenKeepScroll();
+}
 function initStore(){
   loadLocalStore();renderPantry();renderCalendar();
   rebuildCatFilter();render();
   $('#pantryStatus').textContent='Saved in this browser only — not synced to other devices.';
 }
 initStore();
+if('indexedDB' in window)initPhotoStore();
 </script>
 <script>
 if('serviceWorker' in navigator&&location.protocol!=='file:'){

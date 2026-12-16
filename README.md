@@ -4,8 +4,10 @@ An installable phone web app (PWA) for our ketobiotic recipe collection: 62
 recipes with search and filtering, a shopping-list builder, two pantry lists
 (home and summer house), a meal calendar, editable recipe categories, and a "tried it" tracker with notes.
 
-Data is currently saved in each browser only. Shared sync between our phones
-(Supabase) is the next step; photo uploads come back with it.
+Data is currently saved in each browser only. Recipe photos can be taken with
+the camera or picked from the library; they are shrunk to at most 1600 px and
+kept in the browser's IndexedDB on that device, so they are not shared between
+phones. Shared sync between our phones (Supabase) is a possible next step.
 
 ## Files
 
