@@ -851,12 +851,13 @@ function photoBackupHtml(){
   if(sbUser){
     const n=pendingCount();
     const st=syncing?'Backing up photos…':syncErr?'Backup paused: '+syncErr+' It will try again later.':n?n+(n===1?' change is':' changes are')+' waiting to be backed up.':'All photos are backed up online.';
-    return `<p class="photo-hint">${esc(st)} Signed in as ${esc(sbUser.email||'')}. <button class="link-btn" id="bkSignOut" type="button">Sign out</button></p>`;
+    return `<p class="photo-hint">${esc(st)} Signed in as ${esc(sbUser.email||'')}. <button class="link-btn" id="bkSetPw" type="button">Set password</button> · <button class="link-btn" id="bkSignOut" type="button">Sign out</button></p>`;
   }
   return `<p class="photo-hint">Photos are saved on this device only. <button class="link-btn" id="bkStart" type="button">Back up photos online</button></p>`;
 }
 function wirePhotoBackup(){
   const st=$('#bkStart');if(st)st.onclick=openLogin;
+  const sp=$('#bkSetPw');if(sp)sp.onclick=openSetPassword;
   const so=$('#bkSignOut');
   if(so)so.onclick=async()=>{
     if(!confirm('Sign out of photo backup? Your photos stay on this device and online.'))return;
@@ -871,11 +872,17 @@ function loginHtml(){
     <p>An email was sent to ${esc(bk.email)}. In the email, press and hold the sign-in link, choose <b>Copy link</b>, and paste it here. If the email has a code, you can type the code instead.</p>
     <form class="bk-form" id="bkCodeForm"><input id="bkCode" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" required placeholder="Link or code from the email"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Checking…':'Sign in'}</button></form>
     ${navigator.clipboard&&navigator.clipboard.readText?'<p style="margin-top:10px"><button class="link-btn" id="bkPaste" type="button">Paste the copied link</button></p>':''}
-    ${msg}<p style="margin-top:10px"><button class="link-btn" id="bkBack" type="button">Use another email or send a new email</button></p>${later}`;
+    ${msg}<p style="margin-top:10px"><button class="link-btn" id="bkBack" type="button">Back</button></p>${later}`;
+  if(bk.step==='setpw')return `<h2 id="logintitle">Set a password</h2>
+    <p>With a password you can sign in on your other devices right away, without waiting for an email.</p>
+    <form class="bk-form" id="bkSetPwForm"><input type="password" id="bkNewPw" required minlength="8" autocomplete="new-password" placeholder="New password (8+ characters)"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Saving…':'Save'}</button></form>
+    ${msg}<button class="link-btn login-later" id="bkLater" type="button">Close</button>`;
   return `<h2 id="logintitle">Sign in to back up photos</h2>
     <p>Your recipe photos are copied online, so they come back after clearing the browser or on a new phone.</p>
-    <form class="bk-form" id="bkEmailForm"><input type="email" id="bkEmail" required placeholder="Your email" autocomplete="email" value="${esc(bk.email)}"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Sending…':'Send email'}</button></form>
-    ${msg}<p style="margin-top:10px"><button class="link-btn" id="bkHave" type="button">I already have a sign-in email</button></p>${later}`;
+    <form id="bkPwForm"><div class="bk-form"><input type="email" id="bkEmail" required placeholder="Your email" autocomplete="username" value="${esc(bk.email)}"></div>
+    <div class="bk-form"><input type="password" id="bkPw" required autocomplete="current-password" placeholder="Password"><button type="submit" ${bk.busy?'disabled':''}>${bk.busy?'Signing in…':'Sign in'}</button></div></form>
+    ${msg}<p style="margin-top:12px">No password yet? <button class="link-btn" id="bkSendEmail" type="button">Send me a sign-in email</button></p>
+    <p style="margin-top:6px"><button class="link-btn" id="bkHave" type="button">I already have a sign-in email</button></p>${later}`;
 }
 function saveLoginState(){try{bk.step==='code'?localStorage.setItem('kk-login',JSON.stringify({email:bk.email,at:Date.now()})):localStorage.removeItem('kk-login')}catch(e){}}
 function renderLogin(){
@@ -884,9 +891,18 @@ function renderLogin(){
   on('#bkLater',closeLogin);
   on('#bkHave',()=>{const v=card.querySelector('#bkEmail').value.trim();if(v)bk.email=v;bk.step='code';bk.msg='';saveLoginState();renderLogin();card.querySelector('#bkCode').focus()});
   on('#bkBack',()=>{bk.step='email';bk.msg='';saveLoginState();renderLogin();card.querySelector('#bkEmail').focus()});
-  const ef=card.querySelector('#bkEmailForm');
-  if(ef)ef.onsubmit=async e=>{
-    e.preventDefault();bk.email=card.querySelector('#bkEmail').value.trim();bk.busy=true;bk.msg='';renderLogin();
+  const pf=card.querySelector('#bkPwForm');
+  if(pf)pf.onsubmit=async e=>{
+    e.preventDefault();bk.email=card.querySelector('#bkEmail').value.trim();const password=card.querySelector('#bkPw').value;
+    bk.busy=true;bk.msg='';renderLogin();
+    const {error}=await sb.auth.signInWithPassword({email:bk.email,password});
+    bk.busy=false;
+    if(error){bk.msg=/invalid/i.test(error.message)?'Wrong email or password. If you have not set a password yet, send yourself a sign-in email instead.':'Could not sign in: '+error.message;renderLogin()}
+  };
+  on('#bkSendEmail',async()=>{
+    const em=card.querySelector('#bkEmail');
+    if(!em.value.trim()||!em.checkValidity()){bk.msg='Type your email first.';renderLogin();return}
+    bk.email=em.value.trim();bk.busy=true;bk.msg='';renderLogin();
     const {error}=await sb.auth.signInWithOtp({email:bk.email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});
     bk.busy=false;
     if(error)bk.msg=(error.status===429||/rate limit/i.test(error.message))
@@ -894,6 +910,14 @@ function renderLogin(){
       :'Could not send the email: '+error.message;
     else bk.step='code';
     saveLoginState();renderLogin();const c=card.querySelector('#bkCode');if(c)c.focus();
+  });
+  const sf=card.querySelector('#bkSetPwForm');
+  if(sf)sf.onsubmit=async e=>{
+    e.preventDefault();const password=card.querySelector('#bkNewPw').value;bk.busy=true;bk.msg='';renderLogin();
+    const {error}=await sb.auth.updateUser({password});
+    bk.busy=false;
+    if(error){bk.msg='Could not save the password: '+error.message;renderLogin()}
+    else{closeLogin();alert('Password saved. On your other devices, sign in with your email and this password.')}
   };
   const cf=card.querySelector('#bkCodeForm');
   const submitCode=async value=>{
@@ -919,11 +943,16 @@ function openLogin(){
   if(!sb||sbUser)return;
   bk.msg='';bk.busy=false;
   try{const l=JSON.parse(localStorage.getItem('kk-login')||'null');
-    if(l&&Date.now()-l.at<55*60*1000){bk.email=l.email;bk.step='code'}else bk.step='email'}catch(e){bk.step='email'}
+    if(l&&Date.now()-l.at<15*60*1000){bk.email=l.email;bk.step='code'}else bk.step='email'}catch(e){bk.step='email'}
   renderLogin();$('#scrimLogin').hidden=false;
   const f=$('#loginCard').querySelector('input');if(f)f.focus();
 }
-function closeLogin(){$('#scrimLogin').hidden=true;bk.msg=''}
+function openSetPassword(){
+  if(!sb||!sbUser)return;
+  bk.step='setpw';bk.msg='';bk.busy=false;renderLogin();$('#scrimLogin').hidden=false;
+  $('#loginCard').querySelector('input').focus();
+}
+function closeLogin(){$('#scrimLogin').hidden=true;bk.msg='';if(bk.step==='setpw')bk.step='email'}
 $('#scrimLogin').addEventListener('click',e=>{if(e.target.id==='scrimLogin')closeLogin()});
 async function syncPhotos(){
   if(!sb||!sbUser||!photoStore)return;
